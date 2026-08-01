@@ -1,0 +1,5 @@
+# Whitelist: track only the script, README, and this file
+*
+!claude-export-zip.js
+!README.md
+!.gitignore
