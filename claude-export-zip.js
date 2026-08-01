@@ -21,12 +21,20 @@
  *      itself already fetched, and re-request it.
  *   3. If no JSON can be obtained, fall back to DOM scraping (same
  *      converter as before) and grab <img> bytes from the page.
+ *
+ * Also usable as a library (the browser extension does this): the whole
+ * exporter is exposed as `globalThis.claudeExportZip(options)` and auto-runs
+ * only when `globalThis.__CLAUDE_EXPORT_NO_AUTORUN__` is not set.
  */
-(async () => {
+globalThis.claudeExportZip = async (options) => {
   "use strict";
+  options = options || {};
 
-  const MAX_FILE_MB = 25;          // skip single files bigger than this
-  const INCLUDE_RAW_JSON = true;   // put conversation.json into the zip
+  const MAX_FILE_MB = options.maxFileMb ?? 25;                       // skip single files bigger than this
+  const INCLUDE_RAW_JSON = options.includeRawJson ?? true;           // put conversation.json into the zip
+  const INCLUDE_ATTACHMENTS = options.includeAttachments ?? true;    // download files/ (attachments, artifacts, images)
+  const INCLUDE_TOOL_ACTIVITY = options.includeToolActivity ?? true; // one-line markers for searches, files, bash
+  const INCLUDE_CITATIONS = options.includeCitations ?? true;        // per-message "Sources" footer
 
   /* ================= minimal ZIP writer (store method) ================= */
 
@@ -260,9 +268,6 @@
 
   /* ==================== markdown from JSON ==================== */
 
-  const INCLUDE_TOOL_ACTIVITY = true; // one-line markers for searches, files, bash
-  const INCLUDE_CITATIONS = true;     // per-message "Sources" footer
-
   const toolMarker = (b) => {
     const name = b.name || "tool";
     const inp = b.input || {};
@@ -428,7 +433,8 @@
   if (conv) {
     console.log("[claude-export] Using JSON API path.");
     root = zipBaseName(conv.name || conv.title || "") + "/";
-    const assets = [...collectAssets(conv), ...collectArtifacts(conv)];
+    const assets = INCLUDE_ATTACHMENTS
+      ? [...collectAssets(conv), ...collectArtifacts(conv)] : [];
     const fileLinks = new Map(); // original name / artifact id -> md-relative path
     for (const a of assets) {
       const relName = "files/" + uniqueName(a.name);
@@ -455,14 +461,15 @@
     console.warn("[claude-export] JSON API unavailable — falling back to DOM scraping.");
     const dom = domExport();
     if (!dom) {
-      console.error("[claude-export] No conversation found via API or DOM. " +
-        "Inspect a message bubble and update selectors in domExport().");
-      return;
+      const error = "No conversation found via API or DOM. " +
+        "Inspect a message bubble and update selectors in domExport().";
+      console.error("[claude-export] " + error);
+      return { ...report, error };
     }
     ({ md, title } = dom);
     root = zipBaseName(title) + "/";
     let n = 0;
-    for (const src of dom.imgUrls) {
+    for (const src of INCLUDE_ATTACHMENTS ? dom.imgUrls : []) {
       try {
         const { u8, type } = await fetchBytes(src);
         const rel = "files/" + uniqueName(`image-${String(++n).padStart(3, "0")}${EXT_BY_TYPE[type] || ".png"}`);
@@ -488,4 +495,9 @@
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   console.log(`[claude-export] Done. ${report.ok.length} attachment(s) saved, ` +
               `${report.failed.length} failed.`, report);
-})();
+  return { ...report, title };
+};
+
+// Console paste runs immediately; the extension sets this flag before
+// injecting the file and calls claudeExportZip(options) itself.
+if (!globalThis.__CLAUDE_EXPORT_NO_AUTORUN__) globalThis.claudeExportZip();
