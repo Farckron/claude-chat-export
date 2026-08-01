@@ -2,9 +2,9 @@
 
 Download any Claude.ai conversation as a ZIP file: readable Markdown, raw JSON, and all attachments (images, PDFs, artifacts).
 
-No install, no extension, no CLI. It is a single script you paste into the browser console.
+Two ways to use it: paste a single script into the browser console (no install at all), or load the small browser extension for a one-click button.
 
-## How to use
+## How to use (console script)
 
 You need a desktop browser (Chrome, Firefox, Edge, Safari); mobile browsers have no console.
 
@@ -14,7 +14,26 @@ You need a desktop browser (Chrome, Firefox, Edge, Safari); mobile browsers have
    - Chrome asks you to type `allow pasting` first. Firefox may ask the same. This is a one-time safety check by the browser.
 4. A ZIP file named after the chat downloads automatically.
 
-Using it often? Save the script in DevTools under **Sources > Snippets** and run it with `Ctrl+Enter`; no re-pasting needed.
+Using it often? Save the script in DevTools under **Sources > Snippets** and run it with `Ctrl+Enter`; no re-pasting needed. Or use the extension below.
+
+## How to use (browser extension)
+
+A small Chrome extension (Manifest V3) with a popup: an **Export this chat** button and two checkboxes. Works in any Chromium browser (Chrome, Edge, Brave, Arc). You need [Node.js](https://nodejs.org) with npm to build it once from source:
+
+```bash
+cd extension
+npm install
+npm run build
+```
+
+Then load it in Chrome: open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the `extension/dist` folder.
+
+Usage: open a claude.ai conversation, click the extension icon. When a conversation is detected the button turns green with a soft glow; click it and the ZIP downloads. On any other page the button stays gray and disabled, with a hint telling you to open a claude.ai conversation. The two checkboxes control what goes into the ZIP:
+
+- **Include raw JSON** — adds `conversation.json`
+- **Include attachments** — downloads the `files/` folder (images, PDFs, artifacts)
+
+Both are on by default, the Markdown transcript is always included, and your choices are remembered (synced via `chrome.storage.sync`).
 
 ## What you get
 
@@ -50,6 +69,12 @@ Programmatic requests to `claude.ai/share/*` return 403; only a real browser ses
 2. **Attachments.** Collected from three shapes: `files` (flat `preview_url`), `files_v2` (URLs nested under `document_asset` / `preview_asset` / `thumbnail_asset`), and `attachments` (their `extracted_content` is saved as `<name>.extracted.txt`). Artifacts are recovered from `tool_use` blocks and saved with language-appropriate extensions.
 3. **DOM fallback.** If neither path yields usable JSON (endpoints changed, replay rejected), it scrapes the rendered page with a recursive HTML-to-Markdown converter (bold, links, code, nested lists, tables, blockquotes) and downloads only `<img>` bytes.
 4. **ZIP writer.** Minimal store-method (no compression) ZIP with CRC32, UTF-8 filenames (flag 0x0800), local headers, central directory, and EOCD. Verified against `unzip -t`, including binary payloads and Cyrillic filenames.
+
+### Extension architecture
+
+The extension does not fork the exporter. `claude-export-zip.js` exposes itself as `globalThis.claudeExportZip(options)` and auto-runs only when pasted into a console (the extension sets `__CLAUDE_EXPORT_NO_AUTORUN__` before injecting). The popup (React + shadcn/ui + Tailwind, built with Vite) runs a three-step `chrome.scripting.executeScript` sequence: set the no-autorun flag, inject the exact same file (registers the global), then call `claudeExportZip(options)`; the export report comes back as the injection result. The popup only passes `includeRawJson` and `includeAttachments`; the remaining options fall back to their in-script defaults. Checkbox state persists in `chrome.storage.sync`. Permissions: `scripting`, `storage`, and host access to `https://claude.ai/*` only. The build step copies the root `claude-export-zip.js` into `extension/dist/`, so the console script stays the single source of truth.
+
+Options accepted by `claudeExportZip()`: `maxFileMb`, `includeRawJson`, `includeAttachments`, `includeToolActivity`, `includeCitations` (same defaults as the flags below).
 
 ### Configuration
 
