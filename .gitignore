@@ -1,5 +1,11 @@
-# Whitelist: track only the script, README, and this file
+# Whitelist: track only the script, README, this file, and extension sources
 *
 !claude-export-zip.js
 !README.md
 !.gitignore
+
+# browser extension (sources only; dist is built, node_modules installed)
+!extension/
+!extension/**
+extension/node_modules/
+extension/dist/

@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Claude Chat Export",
+  "version": "0.2.0",
+  "description": "Export the current claude.ai conversation as a ZIP: Markdown transcript, raw JSON, attachments.",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Claude Chat Export"
+  },
+  "permissions": ["scripting", "storage"],
+  "host_permissions": ["https://claude.ai/*"]
+}
