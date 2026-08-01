@@ -437,20 +437,19 @@ globalThis.claudeExportZip = async (options) => {
       ? [...collectAssets(conv), ...collectArtifacts(conv)] : [];
     const fileLinks = new Map(); // original name / artifact id -> md-relative path
     for (const a of assets) {
-      const relName = "files/" + uniqueName(a.name);
       try {
         if (a.text != null) {
+          const relName = "files/" + uniqueName(a.name);
           zip.add(root + relName, a.text);
+          fileLinks.set(a.kind === "artifact" ? "artifact:" + a.name : sanitize(a.name), relName);
+          report.ok.push(relName);
         } else {
           const { u8, type } = await fetchBytes(a.url);
           const rel = "files/" + uniqueName(ensureExt(a.name, type));
           zip.add(root + rel, u8);
           fileLinks.set(sanitize(a.name), rel);
           report.ok.push(rel);
-          continue;
         }
-        fileLinks.set(a.kind === "artifact" ? "artifact:" + a.name : sanitize(a.name), relName);
-        report.ok.push(relName);
       } catch (e) {
         report.failed.push(`${a.name} (${e.message})`);
       }
